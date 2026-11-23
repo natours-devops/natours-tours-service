@@ -10,6 +10,7 @@
     "dev": "nodemon server.js"
   },
   "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.1175.0",
     "axios": "^1.19.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
