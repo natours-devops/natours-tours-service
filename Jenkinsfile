@@ -8,7 +8,7 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '10'))
         skipDefaultCheckout(true)
     }
-    
+
     triggers {
         githubPush()
     }
@@ -17,6 +17,9 @@ pipeline {
         AWS_REGION     = 'us-east-1'
         ECR_REGISTRY   = '772097700150.dkr.ecr.us-east-1.amazonaws.com'
         ECR_REPOSITORY = 'natours-tour-service'
+
+        GITOPS_REPO = 'https://github.com/natours-devops/helm.git'
+        VALUES_FILE = 'charts/natours-backend/values/tour-service.yaml'
     }
 
     stages {
@@ -81,15 +84,59 @@ pipeline {
                 '''
             }
         }
+
+        stage('Update GitOps Repository') {
+            steps {
+                withCredentials([
+                    gitUsernamePassword(
+                        credentialsId: 'natours-gitops-write'
+                    )
+                ]) {
+                    dir('gitops') {
+                        sh '''#!/bin/bash
+                            set -euo pipefail
+                            set +x
+
+                            git clone --branch main \
+                              "$GITOPS_REPO" .
+
+                            git config user.name "natours-jenkins"
+                            git config user.email "jenkins@natours.local"
+
+                            test -f "$VALUES_FILE"
+
+                            yq -i \
+                              '.image.tag = strenv(IMAGE_TAG)' \
+                              "$VALUES_FILE"
+
+                            git add "$VALUES_FILE"
+
+                            if git diff --cached --quiet; then
+                                echo "GitOps image tag already updated"
+                                exit 0
+                            fi
+
+                            git commit -m \
+                              "ci: update tour-service image to ${IMAGE_TAG}"
+
+                            git pull --rebase origin main
+                            git push origin HEAD:main
+
+                            echo "Tour GitOps repository updated!"
+                        '''
+                    }
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'tour service CI pipeline completed successfully!'
+            echo 'Tour Service CI/CD pipeline completed successfully!'
         }
 
         failure {
-            echo 'CI pipeline failed. Check Jenkins console output.'
+            echo 'Tour Service CI/CD pipeline failed. Check Jenkins console output.'
         }
 
         always {
